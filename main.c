@@ -35,6 +35,8 @@
 #include "hardware/clocks.h"
 #include "hardware/dma.h"
 #include "pico/multicore.h"
+#include "hardware/adc.h"
+#include <arm_acle.h>
 
 #include "i2s.h"
 
@@ -76,7 +78,7 @@ static uint32_t blink_interval_ms = BLINK_NOT_MOUNTED;
 // Current states
 uint8_t mute[CFG_TUD_AUDIO_FUNC_1_N_CHANNELS_RX + 1];   // +1 for master channel 0
 int16_t volume[CFG_TUD_AUDIO_FUNC_1_N_CHANNELS_RX + 1];// +1 for master channel 0
-uint32_t current_sample_rate = 44100;
+uint32_t current_sample_rate = 48000;
 const uint8_t resolutions_per_format[CFG_TUD_AUDIO_FUNC_1_N_FORMATS] = {CFG_TUD_AUDIO_FUNC_1_FORMAT_1_RESOLUTION_RX,
                                                                         CFG_TUD_AUDIO_FUNC_1_FORMAT_2_RESOLUTION_RX};
 uint8_t current_resolution;
@@ -94,13 +96,21 @@ void core1_main(void);
 
 /*------------- MAIN -------------*/
 int main(void) {
-  i2s_set_config(pio0, CLOCK_MODE_LOW_JITTER, MODE_I2S);
+  i2s_set_config(pio0, CLOCK_MODE_DEFAULT, MODE_I2S);
   board_init();
 
+  // 音量処理初期化
+  adc_init();
+  adc_gpio_init(26);
+  adc_select_input(0);
+  uint16_t adc_prev;
+  adc_prev = adc_read();
+  i2s_volume_change(((int16_t)adc_prev - 4096) * 100 >> 4, 0);
+
   // i2s初期化
-  i2s_set_pin(18, 20, 22);
+  i2s_set_pin(7, 9, 11);
   i2s_init(current_sample_rate);
-  i2s_volume_change(0, 0);
+  // i2s_volume_change(0, 0);
 
   // i2s送信開始
   multicore_launch_core1(core1_main);
@@ -115,8 +125,35 @@ int main(void) {
 
   TU_LOG1("Speaker running\r\n");
 
+  // LED
+  gpio_init(22);
+  gpio_set_dir(22, GPIO_OUT);
+
   while (1) {
     tud_task();
+    
+    // 音量処理
+    static uint64_t time_prev = 0;
+    uint64_t time_curr = time_us_64();
+    if (time_curr - time_prev >= 100 * 1000){
+      time_prev = time_curr;
+
+      // 前回のadc結果からの差分を計算
+      uint16_t adc_curr = adc_read();
+      uint16_t adc_diff;
+      if (adc_prev >= adc_curr){
+        adc_diff = adc_prev - adc_curr;
+      }
+      else {
+        adc_diff = adc_curr - adc_prev;
+      }
+      
+      // 下位3bit分の変動は無視
+      if (adc_diff > (2 << 3)){
+        adc_prev = adc_curr;
+        i2s_volume_change(((int16_t)adc_curr - 4096) * 100 >> 4, 0);
+      }
+    }
   }
 }
 
@@ -237,7 +274,7 @@ static bool audio10_set_req_entity(tusb_control_request_t const *p_request, uint
             TU_VERIFY(p_request->wLength == 2);
 
             volume[channelNum] = (int16_t)tu_unaligned_read16(pBuff) / 256;
-            i2s_volume_change((int16_t)tu_unaligned_read16(pBuff), channelNum);
+            // i2s_volume_change((int16_t)tu_unaligned_read16(pBuff), channelNum);
 
             TU_LOG2("    Set Volume: %d dB of channel: %u\r\n", volume[channelNum], channelNum);
             return true;
@@ -699,6 +736,12 @@ void core1_main(void){
 
     // 音量処理
     i2s_volume(i2s_buf_l, i2s_buf_r, sample);
+
+    // 位相合わせ
+    for (int i = 0; i < sample; i++){
+      i2s_buf_l[i] = __qsub(0, i2s_buf_l[i]);
+      i2s_buf_r[i] = __qsub(0, i2s_buf_r[i]);
+    }
 
     // pio送信形式に変換
     dma_sample = i2s_format_piodata(i2s_buf_l, i2s_buf_r, sample, dma_buf_a[dma_use], dma_buf_b[dma_use]);

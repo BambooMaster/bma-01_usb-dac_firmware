@@ -23,7 +23,7 @@ if (EXISTS ${picoVscode})
     include(${picoVscode})
 endif()
 # ====================================================================================
-set(PICO_BOARD pico CACHE STRING "Board type")
+set(PICO_BOARD pico2 CACHE STRING "Board type")
 
 # tinyusb
 set(PICO_TINYUSB_PATH ${CMAKE_SOURCE_DIR}/lib/tinyusb)
@@ -31,31 +31,31 @@ set(PICO_TINYUSB_PATH ${CMAKE_SOURCE_DIR}/lib/tinyusb)
 # Pull in Raspberry Pi Pico SDK (must be before project)
 include(pico_sdk_import.cmake)
 
-project(pico_usb_i2s_speaker C CXX ASM)
+project(bma-01 C CXX ASM)
 
 # Initialise the Raspberry Pi Pico SDK
 pico_sdk_init()
 
 # Add executable. Default name is the project name, version 0.1
 
-add_executable(pico_usb_i2s_speaker
+add_executable(bma-01
         main.c
         usb_descriptors.c
         )
 
-pico_set_program_name(pico_usb_i2s_speaker "pico_usb_i2s_speaker")
-pico_set_program_version(pico_usb_i2s_speaker "0.1")
+pico_set_program_name(bma-01 "bma-01")
+pico_set_program_version(bma-01 "0.1")
 
 # Modify the below lines to enable/disable output over UART/USB
-pico_enable_stdio_uart(pico_usb_i2s_speaker 1)
-pico_enable_stdio_usb(pico_usb_i2s_speaker 0)
+pico_enable_stdio_uart(bma-01 1)
+pico_enable_stdio_usb(bma-01 0)
 
 # Add the standard library to the build
-target_link_libraries(pico_usb_i2s_speaker
+target_link_libraries(bma-01
         pico_stdlib)
 
 # Add the standard include files to the build
-target_include_directories(pico_usb_i2s_speaker PRIVATE
+target_include_directories(bma-01 PRIVATE
   ${CMAKE_CURRENT_LIST_DIR}
   ${CMAKE_CURRENT_LIST_DIR}/.. # for our common lwipopts or any other standard includes, if required
 )
@@ -65,14 +65,40 @@ set(I2S_QUEUE_LEN 10)
 add_subdirectory(${CMAKE_SOURCE_DIR}/lib/pico-i2s-pio)
 
 # Add any user requested libraries
-target_link_libraries(pico_usb_i2s_speaker
+target_link_libraries(bma-01
         hardware_clocks
         hardware_dma
         pico_multicore
         tinyusb_device
         tinyusb_board
         pico-i2s-pio
+        hardware_adc
         )
 
-pico_add_extra_outputs(pico_usb_i2s_speaker)
+pico_add_extra_outputs(bma-01)
 
+target_compile_definitions(bma-01 PRIVATE
+    XOSC_KHZ=12288
+    PICO_XOSC_STARTUP_DELAY_MULTIPLIER=64
+
+    SYS_CLK_VREG_VOLTAGE_AUTO_ADJUST=1
+    SYS_CLK_VREG_VOLTAGE_MIN=VREG_VOLTAGE_1_10
+
+    PLL_SYS_REFDIV=1
+    PLL_SYS_VCO_FREQ_HZ=1474560000
+    PLL_SYS_POSTDIV1=6
+    PLL_SYS_POSTDIV2=5
+    SYS_CLK_HZ=49152000
+
+    PLL_USB_REFDIV=2
+    PLL_USB_VCO_FREQ_HZ=768000000
+    PLL_USB_POSTDIV1=4
+    PLL_USB_POSTDIV2=4
+    USB_CLK_HZ=48000000
+
+    PICO_DEFAULT_UART=1
+    PICO_DEFAULT_UART_TX_PIN=20
+    PICO_DEFAULT_UART_RX_PIN=21
+
+    PICO_DEFAULT_LED_PIN=23
+)
