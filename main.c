@@ -743,6 +743,14 @@ void core1_main(void){
       i2s_buf_r[i] = __qsub(0, i2s_buf_r[i]);
     }
 
+    // PCM5102AのZero Data Detectを回避
+    if (mute == false){
+      for (int i = 0; i < sample; i++){
+        i2s_buf_l[i] = __qsub(i2s_buf_l[i], 1);
+        i2s_buf_r[i] = __qsub(i2s_buf_r[i], 1);
+      }
+    }
+
     // pio送信形式に変換
     dma_sample = i2s_format_piodata(i2s_buf_l, i2s_buf_r, sample, dma_buf_a[dma_use], dma_buf_b[dma_use]);
 
