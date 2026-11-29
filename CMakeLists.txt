@@ -41,6 +41,7 @@ pico_sdk_init()
 add_executable(bma-01
         main.c
         usb_descriptors.c
+        dsp.c
         )
 
 pico_set_program_name(bma-01 "bma-01")
@@ -74,6 +75,13 @@ target_link_libraries(bma-01
         pico-i2s-pio
         hardware_adc
         )
+
+target_compile_options(bma-01 PRIVATE
+        -ffp-contract=fast
+        -fno-trapping-math
+        -fno-signed-zeros
+        -Wdouble-promotion
+)
 
 pico_add_extra_outputs(bma-01)
 
