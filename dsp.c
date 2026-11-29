@@ -364,9 +364,9 @@ void core1_main_dsp(void){
     int16_t v;
     float gain_l, gain_r;
     v = i2s_get_volume_l();
-    gain_l = volume_to_gain(v);
+    gain_l = volume_to_gain(v) * -1.0f;
     v = i2s_get_volume_r();
-    gain_r = volume_to_gain(v);
+    gain_r = volume_to_gain(v) * -1.0f;
 
     // int32_tをfloatに変換
     for (int i = 0; i < sample; i++){
