@@ -131,7 +131,7 @@ int main(void) {
 
   while (1) {
     tud_task();
-    
+
     // 音量処理
     static uint64_t time_prev = 0;
     uint64_t time_curr = time_us_64();
@@ -147,7 +147,7 @@ int main(void) {
       else {
         adc_diff = adc_curr - adc_prev;
       }
-      
+
       // 下位3bit分の変動は無視
       if (adc_diff > (2 << 3)){
         adc_prev = adc_curr;
@@ -741,18 +741,10 @@ void core1_main(void){
     // 音量処理
     i2s_volume(i2s_buf_l, i2s_buf_r, sample);
 
-    // 位相合わせ
+    // 位相合わせ・PCM5102AのZero Data Detectを回避
     for (int i = 0; i < sample; i++){
-      i2s_buf_l[i] = __qsub(0, i2s_buf_l[i]);
-      i2s_buf_r[i] = __qsub(0, i2s_buf_r[i]);
-    }
-
-    // PCM5102AのZero Data Detectを回避
-    if (mute == false){
-      for (int i = 0; i < sample; i++){
-        i2s_buf_l[i] = __qsub(i2s_buf_l[i], 1);
-        i2s_buf_r[i] = __qsub(i2s_buf_r[i], 1);
-      }
+      i2s_buf_l[i] = __qsub(-1, i2s_buf_l[i]);
+      i2s_buf_r[i] = __qsub(-1, i2s_buf_r[i]);
     }
 
     // pio送信形式に変換
