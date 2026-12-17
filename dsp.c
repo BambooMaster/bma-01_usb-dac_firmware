@@ -26,6 +26,7 @@
 #include <stdatomic.h>
 #include <string.h>
 #include "pico/stdlib.h"
+#include <arm_acle.h>
 
 #include "i2s.h"
 #include "dsp.h"
@@ -97,7 +98,7 @@ static const float gain_table[101] = {
   3.162277571e-04f, 2.818382927e-04f, 2.511886414e-04f, 2.238721208e-04f, 1.995262282e-04f, 1.778279402e-04f, 1.584893180e-04f, 1.412537531e-04f, 1.258925477e-04f, 1.122018439e-04f,
   9.999999747e-05f, 8.912509657e-05f, 7.943282253e-05f, 7.079458010e-05f, 6.309573655e-05f, 5.623413381e-05f, 5.011872418e-05f, 4.466835890e-05f, 3.981071859e-05f, 3.548133827e-05f,
   3.162277790e-05f, 2.818382927e-05f, 2.511886487e-05f, 2.238721208e-05f, 1.995262392e-05f, 1.778279329e-05f, 1.584893107e-05f, 1.412537586e-05f, 1.258925386e-05f, 1.122018421e-05f,
-  9.999999747e-06f, 
+  9.999999747e-06f,
 };
 
 // ハーフバンドフィルタ 2倍インターポレーション
@@ -383,6 +384,12 @@ void core1_main_dsp(void){
         i2s_buf_l[i] = (int32_t)hb_temp_b_l[i];
         i2s_buf_r[i] = (int32_t)hb_temp_b_r[i];
       }
+    }
+
+    // PCM5102AのZero Data Detectを回避
+    for (int i = 0; i < sample; i++){
+      i2s_buf_l[i] = __qsub(i2s_buf_l[i], 1);
+      i2s_buf_r[i] = __qsub(i2s_buf_r[i], 1);
     }
 
     // pio送信形式に変換
