@@ -91,13 +91,7 @@ uint8_t current_resolution;
 // void audio_task(void);
 void core1_main(void);
 
-#define TUD_TASK_INTERVAL_US      250
 #define DEQUEUE_MAX_LEN   (CFG_TUD_AUDIO_FUNC_1_MAX_SAMPLE_RATE_FS / 2000 + 1)
-
-__isr bool __time_critical_func(tud_timer_callback)(__unused struct repeating_timer *t) {
-  tud_task();
-  return true;
-}
 
 /*------------- MAIN -------------*/
 int main(void) {
@@ -122,14 +116,9 @@ int main(void) {
 
   TU_LOG1("Speaker running\r\n");
 
-  // tud_task()とaudio_task()を実行するタイマ
-  static struct repeating_timer tud_timer;
-  alarm_pool_t* low_prio_pool = alarm_pool_create_with_unused_hardware_alarm(1);
-  uint irq_num = hardware_alarm_get_irq_num(alarm_pool_hardware_alarm_num(low_prio_pool));
-  irq_set_priority(irq_num, PICO_LOWEST_IRQ_PRIORITY);
-  alarm_pool_add_repeating_timer_us(low_prio_pool, -TUD_TASK_INTERVAL_US, tud_timer_callback, NULL, &tud_timer);
-
-  while (1) __wfi;
+  while (1) {
+    tud_task();
+  }
 }
 
 //--------------------------------------------------------------------+
@@ -605,20 +594,24 @@ void tud_audio_feedback_interval_isr(uint8_t func_id, uint32_t frame_number, uin
 
   int length =  i2s_get_queue_length();
   int trget_level = current_sample_rate * 3 / 2000;
-  uint feedback = (uint32_t)(((uint64_t)current_sample_rate << 16u) / 1000u);
+  uint32_t feedback = (uint32_t)(((uint64_t)current_sample_rate << 16u) / 1000u);
 
   // printf("%3d\n", length);
 
   // フィードバックの最大値、最小値
-  uint feedback_max = (current_sample_rate / 1000 + 1) << 16;
-  uint feedback_min = ((current_sample_rate - 1) / 1000) << 16;
+  uint32_t feedback_max = feedback + (feedback >> 8);
+  uint32_t feedback_min = feedback - (feedback >> 8);
 
   // フィードバック値計算
+  uint32_t delta;
+  uint32_t delta_max = feedback_max - feedback;
   if (trget_level > length){
-    feedback = feedback + (uint32_t)((uint64_t)(trget_level - length) * (feedback_max - feedback) / trget_level);
+    delta = (uint32_t)((uint64_t)(trget_level - length) * delta_max / trget_level);
+    feedback += delta;
   }
   else{
-    feedback = feedback - (uint32_t)((uint64_t)(length - trget_level) * (feedback - feedback_min) / trget_level);
+    delta = (uint32_t)((uint64_t)(length - trget_level) * delta_max / trget_level);
+    feedback -= delta;
   }
 
   // フィードバック値を規定の値に収める
